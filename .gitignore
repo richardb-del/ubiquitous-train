@@ -1,0 +1,2 @@
+# Local only: holds live directory API keys (see config/payee_directory.example.ini)
+config/payee_directory.ini
