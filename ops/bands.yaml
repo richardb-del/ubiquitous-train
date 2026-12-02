@@ -1,0 +1,12 @@
+# Control bands for production metrics. Detection is deterministic (ops/detect.py);
+# Claude is invoked only once a band is breached, and the tier sets what it may do.
+metric: payments_5xx_rate
+source: ops/metrics/payments_5xx_rate.csv
+baseline: rolling_30d
+rules: western_electric
+tiers:
+  1sigma: log
+  2sigma: diagnose
+  3sigma: propose
+diagnose_tools: Read,Grep,Glob
+propose_routes: pull_request, runbook:rollback-deploy

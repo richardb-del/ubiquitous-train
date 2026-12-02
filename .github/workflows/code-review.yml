@@ -1,0 +1,43 @@
+# Stand-in for Anthropic's managed Code Review.
+# If an admin has switched managed Code Review on for this repository, set the
+# repository variable MANAGED_CODE_REVIEW=true and this job stays off.
+# Like the managed service, it reviews every pull request (drafts included),
+# posts findings on the exact lines, and has no power to approve or merge.
+name: code-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  code-review:
+    name: Claude Code Review
+    if: vars.MANAGED_CODE_REVIEW != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for bugs and security problems. Read CLAUDE.md first:
+            its standards define what is wrong in this codebase. Read the diff with
+            `gh pr diff ${{ github.event.pull_request.number }}` and the files it touches.
+            Only report problems that would break behaviour, leak data or let one customer
+            reach another's data. Skip style.
+            Post each finding as an inline comment on the exact line with
+            mcp__github_inline_comment__create_inline_comment, starting with "Important:" and
+            ending with a one-line "Fix:". If there are no findings, post nothing.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"

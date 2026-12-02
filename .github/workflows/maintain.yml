@@ -1,0 +1,62 @@
+# Stage 6: the loop closes. A schedule invokes the deterministic detector; Claude
+# runs only when a band is breached, and the tier in ops/bands.yaml sets what it
+# may do. Its finding comes back as an intent.md in a pull request, so it enters
+# the same review gate as any other change.
+name: maintain
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      simulate_breach:
+        description: "Demo: generate a breach before detecting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  detect-and-respond:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Demo breach
+        if: inputs.simulate_breach
+        run: python3 ops/simulate.py breach
+
+      - name: Detect (deterministic)
+        id: detect
+        run: |
+          set +e
+          python3 ops/detect.py > report.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat report.json
+
+      - name: Respond (Claude, tier-scoped)
+        if: steps.detect.outputs.code == '20' || steps.detect.outputs.code == '30'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          ./ops/respond.sh
+
+      - name: Open the finding as a pull request
+        if: steps.detect.outputs.code == '30'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git ls-files --others --exclude-standard docs/incidents | grep -q . || exit 0
+          branch="incident/$(date -u +%Y%m%d-%H%M)"
+          git config user.name "maintain-bot"
+          git config user.email "maintain-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git add docs/incidents
+          git commit -m "Record payments 5xx breach as intent.md"
+          git push -u origin "$branch"
+          gh pr create --draft --title "Incident: payments 5xx band breach" \
+            --body "Written by the maintain loop after a 3 sigma breach. Triage: fix now, schedule, or dismiss."
