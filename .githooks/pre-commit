@@ -1,0 +1,10 @@
+#!/bin/sh
+# Plain git pre-commit hook: refuse commits that contain a credential.
+# Same scanner as Claude's commit hook, so the control holds for people,
+# scripts and IDEs too, not just for Claude.
+# Enable with: git config core.hooksPath .githooks   (demo/reset-demo.sh does this)
+root="$(git rev-parse --show-toplevel)"
+if ! python3 "$root/ci/secret_scan.py" --staged; then
+  echo "pre-commit: commit refused. Remove the credential from the staged changes (see above) and commit again." >&2
+  exit 1
+fi

@@ -1,0 +1,20 @@
+# Who must approve a change before it can merge.
+#
+# GitHub reads this file from the branch a pull request merges into. The
+# branch ruleset on main ("Require review from Code Owners") makes it binding:
+# a change that touches a path below cannot merge without an approval from
+# that path's owner. There is no AI anywhere in this file.
+#
+# Paths are matched from the repository root; the last matching line wins.
+
+/larkspur/              @richardb-del
+/api/contract.json      @richardb-del
+
+/config/limits.yaml     @richardb-del
+
+/.claude/               @richardb-del
+/.githooks/             @richardb-del
+/.github/               @richardb-del
+/ci/                    @richardb-del
+/CLAUDE.md              @richardb-del
+/REVIEW.md              @richardb-del

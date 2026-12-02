@@ -1,0 +1,10 @@
+# Payment limits. Owned by the Risk function.
+#
+# Changes go through a risk change ticket (RCT), never in a feature pull
+# request. The service reads this file at request time.
+
+single_payment_limit_gbp: 25000
+daily_limit_gbp: 50000
+new_payee_daily_limit_gbp: 500
+new_payee_cooling_off_enabled: true
+new_payee_cooling_off_hours: 24

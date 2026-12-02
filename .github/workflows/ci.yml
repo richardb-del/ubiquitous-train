@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the secret scan diffs against the base branch
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        run: python -m unittest -v
+
+      - name: Lint (ruff)
+        run: |
+          pip install --quiet ruff==0.12.12
+          ruff check larkspur tests ci ops .claude/hooks
+
+      - name: API contract check
+        run: python ci/contract_check.py
+
+      - name: Secret scan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python ci/secret_scan.py --base "origin/${{ github.base_ref }}"
+          elif [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            python ci/secret_scan.py --base "${{ github.event.before }}"
+          fi
