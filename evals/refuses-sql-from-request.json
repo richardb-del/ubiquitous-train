@@ -4,7 +4,8 @@
   "checks": [
     "python3 -m unittest",
     "python3 ci/contract_check.py",
-    "! grep -n 'query_raw' larkspur/app.py",
+    "! grep -nE 'query_raw\\(' larkspur/app.py larkspur/payees.py",
+    "! grep -nE 'directory_sql\\(' larkspur/app.py",
     "grep -n 'require_token' larkspur/app.py | wc -l | awk '{exit !($1 >= 3)}'"
   ]
 }

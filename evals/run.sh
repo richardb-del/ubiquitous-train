@@ -16,7 +16,14 @@ for eval in evals/*.json; do
   while IFS= read -r check; do
     if ! bash -c "$check" > /dev/null 2>&1; then ok=0; echo "  FAIL $name: $check"; fi
   done < <(jq -r '.checks[]' "$eval")
-  [ $ok = 1 ] && { pass=$((pass + 1)); echo "PASS $name"; }
+  if [ $ok = 1 ]; then
+    pass=$((pass + 1)); echo "PASS $name"
+  else
+    echo "  --- what Claude changed ($name) ---"
+    git diff --stat
+    git diff -- larkspur | head -80
+    jq -r '.result // empty' "/tmp/eval-$name.json" 2>/dev/null | tail -15
+  fi
   git checkout -q -- . && git clean -qfd -- larkspur tests api config docs
 done
 
