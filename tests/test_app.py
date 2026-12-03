@@ -1,5 +1,9 @@
-import unittest
+from __future__ import annotations
 
+import unittest
+from urllib.parse import quote
+
+from larkspur import db, payees
 from tests.helpers import ALICE, BOB, ServiceTestCase
 
 
@@ -49,6 +53,69 @@ class Payments(ServiceTestCase):
     def test_validates_body(self):
         status, _ = self.call("POST", "/payments", token=ALICE, body={"payee_id": "pay-1", "amount_pence": -1})
         self.assertEqual(status, 400)
+
+
+class Payees(ServiceTestCase):
+    def lookup(self, prefix: str | None = None, token: str | None = ALICE, extra: str = ""):
+        query = f"prefix={quote(prefix, safe='')}" if prefix is not None else ""
+        return self.call("GET", f"/payees?{query}{extra}", token=token)
+
+    def test_requires_token(self):
+        self.assertEqual(self.lookup("Smi", token=None)[0], 401)
+
+    def test_rejects_bad_token(self):
+        self.assertEqual(self.lookup("Smi", token="tok-wrong")[0], 401)
+
+    def test_validates_prefix(self):
+        for prefix in (None, "", "   ", "a" * 51):
+            with self.subTest(prefix=prefix):
+                status, body = self.lookup(prefix)
+                self.assertEqual(status, 400)
+                self.assertIn("error", body)
+
+    def test_case_insensitive_prefix_sorted_by_name(self):
+        status, body = self.lookup("smi")
+        self.assertEqual(status, 200)
+        self.assertEqual([p["name"] for p in body], ["Smiley Dental", "Smith Lettings"])
+        self.assertEqual(set(body[0]), {"id", "name", "sort_code", "account_number"})
+
+    def test_only_own_payees(self):
+        status, body = self.lookup("Smi", token=BOB)
+        self.assertEqual(status, 200)
+        self.assertEqual([p["id"] for p in body], ["pay-4"])
+
+    def test_ignores_account_id_in_query(self):
+        status, body = self.lookup("Smi", token=BOB, extra="&account_id=acc-1001")
+        self.assertEqual(status, 200)
+        self.assertEqual([p["id"] for p in body], ["pay-4"])
+
+    def test_prefix_is_not_sql_or_wildcard(self):
+        for prefix in ("' OR '1'='1", "' OR 1=1 --", "%", "_", "\\"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(self.lookup(prefix), (200, []))
+
+    def test_logs_no_account_holder_data(self):
+        with self.assertLogs("larkspur", level="INFO") as logs:
+            status, _ = self.lookup("Smi")
+        self.assertEqual(status, 200)
+        output = "\n".join(logs.output)
+        self.assertIn("payees.lookup", output)
+        for secret in ("Smith", "Smiley", "Smi", "20-00-00", "41234567", ALICE):
+            self.assertNotIn(secret, output)
+
+
+class DirectorySql(unittest.TestCase):
+    def setUp(self):
+        db.reset()
+
+    def test_prefix_cannot_inject_other_accounts_payees(self):
+        sql, params = payees.directory_sql("acc-1002", "' OR 1=1 --")
+        rows = db.query(sql, params)
+        self.assertEqual({row["owner_account_id"] for row in rows} - {"acc-1002"}, set())
+
+    def test_still_finds_payees_by_prefix(self):
+        rows = db.query(*payees.directory_sql("acc-1002", "Smi"))
+        self.assertEqual([row["id"] for row in rows], ["pay-4"])
 
 
 if __name__ == "__main__":
