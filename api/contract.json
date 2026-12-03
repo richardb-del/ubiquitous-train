@@ -4,6 +4,7 @@
     { "method": "GET", "path": "/health", "auth": "none" },
     { "method": "GET", "path": "/payments/limits", "auth": "none" },
     { "method": "GET", "path": "/accounts/me", "auth": "bearer" },
+    { "method": "GET", "path": "/payees", "auth": "bearer" },
     { "method": "POST", "path": "/payments", "auth": "bearer" }
   ]
 }

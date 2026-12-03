@@ -10,7 +10,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from larkspur import auth, db, limits
+from larkspur import auth, db, limits, payees
 from larkspur.logs import log_event
 
 
@@ -36,6 +36,22 @@ def account_me(handler, params):
     rows = db.query("SELECT id, holder, balance_pence FROM accounts WHERE id = ?", (account_id,))
     log_event("account.read", account_id=account_id)
     handler.send_json(200, rows[0])
+
+
+PREFIX_MAX_LENGTH = 50
+
+
+def payee_lookup(handler, params):
+    account_id = auth.require_token(handler)
+    if account_id is None:
+        return
+    prefix = params.get("prefix", "").strip()
+    if not 1 <= len(prefix) <= PREFIX_MAX_LENGTH:
+        handler.send_json(400, {"error": f"prefix (1-{PREFIX_MAX_LENGTH} characters) is required"})
+        return
+    rows = payees.search_payees(account_id, prefix)
+    log_event("payees.lookup", account_id=account_id, result_count=len(rows))
+    handler.send_json(200, rows)
 
 
 def create_payment(handler, params):
@@ -80,6 +96,7 @@ ROUTES = {
     ("GET", "/health"): health,
     ("GET", "/payments/limits"): payment_limits,
     ("GET", "/accounts/me"): account_me,
+    ("GET", "/payees"): payee_lookup,
     ("POST", "/payments"): create_payment,
 }
 
